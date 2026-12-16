@@ -1,0 +1,45 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Un seul déploiement à la fois : un second push attend la fin du premier
+# (cancel-in-progress: false évite d'interrompre un déploiement en cours).
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+# Le job ne lit pas le code du repo : il se connecte seulement au VPS.
+permissions: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Configurer SSH (hôtes connus)
+        env:
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          # Empreinte SHA256 de la clé d'hôte, pour que l'action vérifie le serveur
+          echo "HOST_FINGERPRINT=$(ssh-keygen -l -f ~/.ssh/known_hosts | cut -d ' ' -f2)" >> "$GITHUB_ENV"
+
+      # Version figée par son commit SHA (v1.2.5) : un tag ou une branche comme @master
+      # peut être déplacé et exécuterait alors un code que nous n'avons pas relu.
+      - name: Déployer sur le VPS
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          fingerprint: ${{ env.HOST_FINGERPRINT }}
+          script: |
+            set -euo pipefail
+            cd "${{ secrets.APP_DIR }}"
+            bash deploy.sh
