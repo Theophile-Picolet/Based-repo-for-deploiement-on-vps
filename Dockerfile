@@ -1,7 +1,7 @@
 FROM node:20-slim
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+RUN npm cii
 COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
